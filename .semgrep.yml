@@ -10,7 +10,11 @@ rules:
     languages: [python]
     severity: ERROR
     message: Avoid shell=True with user input; pass an argument list.
-    pattern: subprocess.run(..., shell=True, ...)
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
   - id: weak-password-hash
     languages: [python]
     severity: WARNING

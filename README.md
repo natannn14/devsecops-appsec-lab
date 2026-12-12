@@ -78,3 +78,7 @@ devsecops-appsec-lab/
 The vulnerable example uses a fake secret and exists only as a
 scanner target. It is excluded from the Docker image and must never
 be deployed. All testing is against my own lab code.
+
+## Limitations
+
+Scanner is regex-based SAST-lite, not a replacement for Semgrep/CodeQL; demo app is logic only, not a served web app.

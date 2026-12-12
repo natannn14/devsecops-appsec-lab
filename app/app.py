@@ -13,12 +13,13 @@ import os
 import re
 import sqlite3
 
-USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+# fullmatch, not $: $ also matches before a trailing newline ("admin\n")
+USERNAME_RE = re.compile(r"[A-Za-z0-9_.-]{3,32}")
 PBKDF2_ITERATIONS = 600_000
 
 
 def validate_username(username: str) -> bool:
-    return bool(USERNAME_RE.match(username))
+    return bool(USERNAME_RE.fullmatch(username))
 
 
 def hash_password(password: str, salt: bytes | None = None) -> str:
