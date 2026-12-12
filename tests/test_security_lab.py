@@ -34,6 +34,11 @@ class TestSecureApp(unittest.TestCase):
         self.assertIsNotNone(app.get_user_by_name(conn, "alice"))
         self.assertIsNone(app.get_user_by_name(conn, "' OR '1'='1"))
 
+    def test_username_rejects_trailing_newline(self):
+        self.assertTrue(app.validate_username("alice"))
+        self.assertFalse(app.validate_username("admin\n"))
+        self.assertFalse(app.validate_username("admin "))
+
     def test_security_headers(self):
         headers = app.security_headers()
         self.assertEqual(headers["X-Frame-Options"], "DENY")
