@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -18,9 +20,9 @@ jobs:
       - name: SAST-lite (secure app must be clean)
         run: python scripts/security_scan.py app/
       - name: Semgrep
-        uses: semgrep/semgrep-action@v1
-        with:
-          config: .semgrep.yml
+        run: |
+          pip install semgrep
+          semgrep --config .semgrep.yml --error app/
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:
@@ -28,7 +30,7 @@ jobs:
       - name: Build image
         run: docker build -t devsecops-appsec-lab:ci .
       - name: Container scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: devsecops-appsec-lab:ci
           severity: HIGH,CRITICAL
