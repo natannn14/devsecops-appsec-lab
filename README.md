@@ -2,6 +2,7 @@
 
 **DevSecOps · AppSec · Secure SDLC · SAST · Secret Scanning · Container Hardening**
 
+![Security CI](https://github.com/natannn14/devsecops-appsec-lab/actions/workflows/security.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![OWASP](https://img.shields.io/badge/OWASP-Top%2010-red)
 ![Docker](https://img.shields.io/badge/Docker-Hardened-blue)
