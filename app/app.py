@@ -36,6 +36,8 @@ def verify_password(password: str, stored: str) -> bool:
         scheme, iterations, salt_hex, digest_hex = stored.split("$")
         if scheme != "pbkdf2_sha256":
             return False
+        if int(iterations) > 2_000_000:
+            return False  # refuse absurd work factors from a tampered hash
         candidate = hashlib.pbkdf2_hmac(
             "sha256",
             password.encode("utf-8"),
