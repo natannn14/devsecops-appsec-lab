@@ -1,5 +1,10 @@
 name: Security
 on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   security:
     runs-on: ubuntu-latest
@@ -12,10 +17,18 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: SAST-lite (secure app must be clean)
         run: python scripts/security_scan.py app/
+      - name: Semgrep
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: .semgrep.yml
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build image
         run: docker build -t devsecops-appsec-lab:ci .
       - name: Container scan
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: devsecops-appsec-lab:ci
           severity: HIGH,CRITICAL
