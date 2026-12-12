@@ -29,7 +29,7 @@ Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 | SAST | `scripts/security_scan.py`, `.semgrep.yml` |
 | Secret scanning | `.gitleaks.toml`, scanner hardcoded-secret rule |
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
-| Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL |
+| Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan 2026-12-12: 9 HIGH found in base image, fixed, rescan 0 HIGH/CRITICAL |
 | CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
 | Testing | `tests/` — 5 unit tests, SQL injection regression test |
 
