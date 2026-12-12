@@ -22,7 +22,7 @@ jobs:
       - name: Semgrep
         run: |
           pip install semgrep
-          semgrep --config .semgrep.yml --error app/
+          semgrep --test --config .semgrep.yml semgrep-tests/ && semgrep --config .semgrep.yml --error app/
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:
