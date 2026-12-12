@@ -1,0 +1,6 @@
+title = "devsecops-appsec-lab gitleaks config"
+# The fake secret in examples/ is a teaching target for the local scanner.
+# In CI, Gitleaks should scan app/ and fail on any real secret.
+[allowlist]
+  description = "Intentionally vulnerable teaching example with a fake secret"
+  paths = ['''examples/vulnerable_app\.py''']

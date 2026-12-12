@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    environment:
+      APP_ENV: lab
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
