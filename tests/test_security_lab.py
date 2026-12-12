@@ -34,6 +34,10 @@ class TestSecureApp(unittest.TestCase):
         self.assertIsNotNone(app.get_user_by_name(conn, "alice"))
         self.assertIsNone(app.get_user_by_name(conn, "' OR '1'='1"))
 
+    def test_verify_password_rejects_absurd_iterations(self):
+        stored = "pbkdf2_sha256$999999999$00$00"
+        self.assertFalse(app.verify_password("x", stored))
+
     def test_username_rejects_trailing_newline(self):
         self.assertTrue(app.validate_username("alice"))
         self.assertFalse(app.validate_username("admin\n"))
