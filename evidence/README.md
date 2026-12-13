@@ -7,11 +7,10 @@ Base image: `docker.io/library/python@sha256:4a68d3169325c47e1bafbb86425220f03fb
 
 | File | Image | Filter | Result |
 | :--- | :--- | :--- | :--- |
+| `trivy-base-all.txt` | `python:3.12-slim` | none | 56 HIGH, 0 CRITICAL |
 | `trivy-base-fixable.txt` | `python:3.12-slim` | `--ignore-unfixed` | 9 HIGH, 0 CRITICAL |
 | `trivy-hardened-fixable.txt` | this repo's image | `--ignore-unfixed` | 0 HIGH, 0 CRITICAL |
 | `trivy-hardened-all.txt` | this repo's image | none | 47 HIGH, 0 CRITICAL (no fix available) |
-
-Without the filter, the base image has 56 HIGH and 0 CRITICAL.
 
 ## Reproduce
 
