@@ -73,7 +73,7 @@ def security_headers() -> dict[str, str]:
 def main() -> int:
     # Minimal HTTP server so the container stays up and the Docker
     # HEALTHCHECK probes a real endpoint instead of importing the module.
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -87,9 +87,15 @@ def main() -> int:
         def log_message(self, *args):
             pass
 
-    port = int(os.environ.get("PORT", "8080"))
+    try:
+        port = int(os.environ.get("PORT", "8080"))
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        print("Invalid PORT, falling back to 8080")
+        port = 8080
     print(f"devsecops-appsec-lab serving on :{port} env={os.environ.get('APP_ENV', 'lab')}")
-    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
     return 0
 
 
