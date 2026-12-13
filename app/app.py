@@ -71,10 +71,25 @@ def security_headers() -> dict[str, str]:
 
 
 def main() -> int:
-    # Demo entry point for the container image. A real deployment would
-    # serve HTTP here; the lab focuses on the security logic above.
-    print("devsecops-appsec-lab: secure demo app logic loaded")
-    print(f"Environment: {os.environ.get('APP_ENV', 'lab')}")
+    # Minimal HTTP server so the container stays up and the Docker
+    # HEALTHCHECK probes a real endpoint instead of importing the module.
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b"ok" if self.path == "/health" else b"devsecops-appsec-lab"
+            self.send_response(200)
+            for k, v in security_headers().items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    port = int(os.environ.get("PORT", "8080"))
+    print(f"devsecops-appsec-lab serving on :{port} env={os.environ.get('APP_ENV', 'lab')}")
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
     return 0
 
 

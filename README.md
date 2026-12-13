@@ -16,7 +16,7 @@ container.
 > **In 30 seconds:** `examples/vulnerable_app.py` has 4 classic flaws
 > (hardcoded secret, SQL injection, MD5 passwords, shell injection).
 > `app/app.py` fixes all of them. `scripts/security_scan.py` flags
-> the vulnerable file and passes the secure app, and 5 unit tests
+> the vulnerable file and passes the secure app, and 7 unit tests
 > prove the fixes, including that `' OR '1'='1` returns no rows.
 
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
@@ -32,7 +32,7 @@ Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
 | Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan 2026-12-12: 9 HIGH found in base image, fixed, rescan 0 HIGH/CRITICAL |
 | CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
-| Testing | `tests/` — 5 unit tests, SQL injection regression test |
+| Testing | `tests/` — 7 unit tests, SQL injection regression test |
 
 ## Case Study: Vulnerable to Fixed
 
@@ -49,7 +49,7 @@ Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 No dependencies beyond Python 3.10+.
 
 ```bash
-make test    # 5 unit tests
+make test    # 7 unit tests
 make scan    # secure app clean, vulnerable example flagged
 docker build -t devsecops-appsec-lab .
 docker compose up
@@ -81,4 +81,4 @@ be deployed. All testing is against my own lab code.
 
 ## Limitations
 
-Scanner is regex-based SAST-lite, not a replacement for Semgrep/CodeQL; demo app is logic only, not a served web app.
+Scanner is regex-based SAST-lite, not a replacement for Semgrep/CodeQL; demo app is a minimal HTTP server with a /health endpoint, not a production web app.

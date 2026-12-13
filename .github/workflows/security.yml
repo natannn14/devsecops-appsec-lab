@@ -22,7 +22,7 @@ jobs:
       - name: Semgrep
         run: |
           pip install semgrep
-          semgrep --config .semgrep.yml --error app/
+          semgrep --config .semgrep.yml semgrep-tests/ > /tmp/semgrep.txt; grep -q sql-string-formatting /tmp/semgrep.txt && grep -q shell-true /tmp/semgrep.txt && grep -q weak-password-hash /tmp/semgrep.txt && semgrep --config .semgrep.yml --error app/
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:
@@ -30,7 +30,7 @@ jobs:
       - name: Build image
         run: docker build -t devsecops-appsec-lab:ci .
       - name: Container scan
-        uses: aquasecurity/trivy-action@v0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: devsecops-appsec-lab:ci
           severity: HIGH,CRITICAL
