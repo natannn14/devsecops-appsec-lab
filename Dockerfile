@@ -19,7 +19,8 @@ COPY app/app.py /app/app.py
 
 USER app
 
+EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
-  CMD python3 -c "import app; assert app.security_headers()" || exit 1
+  CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)" || exit 1
 
 CMD ["python3", "app.py"]
