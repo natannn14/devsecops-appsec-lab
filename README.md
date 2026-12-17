@@ -16,8 +16,9 @@ container.
 > **In 30 seconds:** `examples/vulnerable_app.py` has 4 classic flaws
 > (hardcoded secret, SQL injection, MD5 passwords, shell injection).
 > `app/app.py` fixes all of them. `scripts/security_scan.py` flags
-> the vulnerable file and passes the secure app, and 7 unit tests
-> prove the fixes, including that `' OR '1'='1` returns no rows.
+> the vulnerable file and passes the secure app. 25 unit tests prove the fixes,
+> including that the query layer treats `' OR '1'='1` as data (tested without the
+> input validator in front of it, with a vulnerable control).
 
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
 Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
@@ -27,18 +28,18 @@ Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 | Skill | Evidence |
 | :--- | :--- |
 | AppSec / OWASP | `docs/owasp-mapping.md`, vulnerable vs fixed code |
-| SAST | `scripts/security_scan.py`, `.semgrep.yml` |
+| SAST | `scripts/security_scan.py` (8 regex rules), `.semgrep.yml` (7 rules, each tested by annotation in `semgrep-tests/test_rules.py`) |
 | Secret scanning | `.gitleaks.toml`, scanner hardcoded-secret rule |
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
 | Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan: 9 fixable HIGH in base image, 0 fixable HIGH/CRITICAL after upgrade; 47 HIGH without a fix remain (`evidence/`) |
 | CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
-| Testing | `tests/` — 7 unit tests, SQL injection regression test |
+| Testing | `tests/` — 25 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` |
 
 ## Case Study: Vulnerable to Fixed
 
 | Flaw | Fix | Proof |
 | :--- | :--- | :--- |
-| SQL injection via f-string | Parameterized query | Injection test returns no rows |
+| SQL injection via f-string | Parameterized query | `find_user` tested directly with the payload; an f-string control proves the payload works |
 | Hardcoded API key | Environment / Key Vault, no secret in code | Scanner: app clean, example flagged |
 | MD5 password hash | PBKDF2-HMAC-SHA256, 600k iterations, salt | Hash roundtrip test |
 | `shell=True` | No shell execution in secure app | Scanner `shell_true` rule |
@@ -49,7 +50,7 @@ Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 No dependencies beyond Python 3.10+.
 
 ```bash
-make test    # 7 unit tests
+make test    # 25 unit tests
 make scan    # secure app clean, vulnerable example flagged
 docker build -t devsecops-appsec-lab .
 docker compose up
@@ -67,6 +68,7 @@ devsecops-appsec-lab/
 ├── app/app.py                  # fixed, secure version
 ├── examples/vulnerable_app.py  # teaching target, DO NOT DEPLOY
 ├── scripts/security_scan.py    # SAST-lite scanner
+├── scripts/check_semgrep_rules.py  # checks Semgrep output against test annotations
 ├── tests/test_security_lab.py
 └── docs/
     ├── pipeline.md             # secure SDLC + Actions template
@@ -81,4 +83,15 @@ be deployed. All testing is against my own lab code.
 
 ## Limitations
 
-Scanner is regex-based SAST-lite, not a replacement for Semgrep/CodeQL; demo app is a minimal HTTP server with a /health endpoint, not a production web app.
+- The scanner is regex-based SAST-lite, one line at a time. It cannot see SQL
+  built across lines, a secret inside a dict literal, or `shell=True` passed
+  through a variable. These are written as `expectedFailure` tests in
+  `tests/test_security_lab.py` so the gaps stay visible. Semgrep in CI is the
+  real gate; CodeQL would be the next step.
+- `get_user_by_name` validates input before querying. That validation is a second
+  layer, so the injection tests call `find_user` directly to prove the
+  parameterization itself.
+- The demo app is a minimal HTTP server with a `/health` endpoint, not a
+  production web app.
+- The base image is pinned by digest. The Trivy numbers in `evidence/README.md`
+  belong to that digest; a digest bump needs a new scan.

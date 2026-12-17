@@ -17,6 +17,7 @@ def load(name, relative):
 
 app = load("app", "app/app.py")
 scanner = load("security_scan", "scripts/security_scan.py")
+checker = load("check_semgrep_rules", "scripts/check_semgrep_rules.py")
 
 
 class TestSecureApp(unittest.TestCase):
@@ -49,6 +50,46 @@ class TestSecureApp(unittest.TestCase):
         self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
 
 
+class TestParameterizedQuery(unittest.TestCase):
+    """Test the query layer WITHOUT the input validation in front of it.
+
+    get_user_by_name rejects `' OR '1'='1` before any SQL runs, so a test through
+    it would pass even if the query were built with an f-string. These tests call
+    find_user directly, and include a vulnerable control to show the payload is
+    really dangerous in this schema.
+    """
+
+    PAYLOAD = "' OR '1'='1"
+
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.execute(
+            "CREATE TABLE users (id INTEGER, username TEXT, password_hash TEXT)"
+        )
+        self.conn.execute("INSERT INTO users VALUES (1, 'alice', 'x')")
+
+    def vulnerable_find(self, username):
+        """The flaw this lab fixes, kept only as a control for the tests."""
+        query = f"SELECT id, username, password_hash FROM users WHERE username = '{username}'"
+        return self.conn.execute(query).fetchone()
+
+    def test_control_the_payload_is_dangerous_with_string_formatting(self):
+        self.assertIsNotNone(self.vulnerable_find(self.PAYLOAD))
+
+    def test_find_user_treats_the_payload_as_data(self):
+        self.assertIsNone(app.find_user(self.conn, self.PAYLOAD))
+
+    def test_a_user_literally_named_like_the_payload_is_found_only_by_exact_match(self):
+        self.conn.execute("INSERT INTO users VALUES (2, ?, 'y')", (self.PAYLOAD,))
+        row = app.find_user(self.conn, self.PAYLOAD)
+        self.assertEqual(row[0], 2)
+        self.assertEqual(app.find_user(self.conn, "alice")[0], 1)
+
+    def test_validation_is_a_separate_layer(self):
+        self.assertIsNone(app.get_user_by_name(self.conn, self.PAYLOAD))
+        self.assertFalse(app.validate_username(self.PAYLOAD))
+
+
 class TestScanner(unittest.TestCase):
     def test_secure_app_is_clean(self):
         self.assertEqual(scanner.scan_path(ROOT / "app"), [])
@@ -65,6 +106,69 @@ class TestScanner(unittest.TestCase):
                 "shell_true",
             },
         )
+
+
+class TestScannerRules(unittest.TestCase):
+    def rules(self, code):
+        return {f["rule"] for f in scanner.scan_text(code)}
+
+    def test_percent_formatted_sql(self):
+        self.assertIn("sql_percent_formatting", self.rules('q = "SELECT * FROM u WHERE n = \'%s\'" % name'))
+
+    def test_os_system_and_popen(self):
+        self.assertIn("os_command", self.rules('os.system("ping " + host)'))
+        self.assertIn("os_command", self.rules("os.popen(cmd)"))
+
+    def test_pickle_and_unsafe_yaml(self):
+        self.assertIn("unsafe_deserialization", self.rules("obj = pickle.loads(data)"))
+        self.assertIn("unsafe_deserialization", self.rules("cfg = yaml.load(stream)"))
+
+    def test_safe_yaml_is_not_flagged(self):
+        self.assertEqual(self.rules("cfg = yaml.safe_load(stream)"), set())
+        self.assertEqual(self.rules("cfg = yaml.load(stream, Loader=yaml.SafeLoader)"), set())
+
+    def test_weak_hash_through_import_alias_or_hashlib_new(self):
+        self.assertIn("weak_password_hash", self.rules("from hashlib import md5"))
+        self.assertIn("weak_password_hash", self.rules('h = hashlib.new("md5", pw)'))
+        self.assertNotIn("weak_password_hash", self.rules('h = hashlib.new("sha256", data)'))
+
+
+class TestScannerKnownLimits(unittest.TestCase):
+    """Things a line-by-line regex scanner cannot see.
+
+    Each test states what SHOULD be flagged and is marked expectedFailure, so the
+    gap is visible. If the scanner ever learns one of these, the test starts
+    "unexpectedly succeeding" and fails the suite: remove the decorator then.
+    """
+
+    def rules(self, code):
+        return {f["rule"] for f in scanner.scan_text(code)}
+
+    @unittest.expectedFailure
+    def test_sql_built_across_two_lines(self):
+        code = "q = \"SELECT * FROM u WHERE n = '\" \\\n    + name + \"'\""
+        self.assertTrue(self.rules(code))
+
+    @unittest.expectedFailure
+    def test_secret_inside_a_dict_literal(self):
+        self.assertIn("hardcoded_secret", self.rules('cfg = {"api_key": "sk_live_abcdefghijklmnop"}'))
+
+    @unittest.expectedFailure
+    def test_shell_true_passed_through_a_variable(self):
+        self.assertIn("shell_true", self.rules('kw = {"shell": True}\nsubprocess.run(cmd, **kw)'))
+
+
+class TestSemgrepChecker(unittest.TestCase):
+    def test_annotation_applies_to_the_next_line(self):
+        source = "x = 1\n# ruleid: shell-true\nsubprocess.run(c, shell=True)\n"
+        self.assertEqual(checker.expected_from_annotations(source), {3: "shell-true"})
+
+    def test_missing_wrong_and_extra_findings_are_all_reported(self):
+        problems = checker.compare({3: "shell-true", 5: "os-command"}, {3: "os-command", 9: "shell-true"})
+        self.assertEqual(len(problems), 3)
+
+    def test_exact_match_has_no_problems(self):
+        self.assertEqual(checker.compare({3: "a"}, {3: "a"}), [])
 
 
 if __name__ == "__main__":

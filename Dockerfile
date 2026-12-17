@@ -1,5 +1,7 @@
 # Hardened container: slim base, non-root user, no cache, healthcheck.
-FROM python:3.12-slim
+# Pinned by digest (the one scanned in evidence/README.md); Dependabot's docker
+# ecosystem proposes digest bumps as PRs.
+FROM python:3.12-slim@sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

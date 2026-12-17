@@ -6,8 +6,13 @@ Usage:
     python3 scripts/security_scan.py examples/     # expect: findings
     python3 scripts/security_scan.py app/ --json
 
-Checks: hardcoded secrets, SQL string formatting, shell=True,
-eval/exec, and weak password hashing (md5/sha1).
+Checks: hardcoded secrets, SQL string formatting (f-string, +, {}, %), shell=True,
+os.system/os.popen, eval/exec, pickle/yaml.load, and weak password hashing
+(md5/sha1, including `from hashlib import md5`).
+
+It matches one line at a time, so it cannot see SQL built across lines, secrets in
+dict literals or `shell=True` passed through a variable. Those gaps are listed as
+expected failures in tests/test_security_lab.py; Semgrep in CI is the real gate.
 Exit code: 0 = clean, 1 = findings, 2 = input error.
 This complements, not replaces, Semgrep/Gitleaks/Trivy in CI.
 """
@@ -46,8 +51,30 @@ PATTERNS = [
     (
         "weak_password_hash",
         "medium",
-        re.compile(r"hashlib\.(md5|sha1)\s*\("),
+        re.compile(
+            r"hashlib\.(md5|sha1)\s*\("
+            r"|hashlib\.new\(\s*['\"](md5|sha1)['\"]"
+            r"|from\s+hashlib\s+import\s+[^\n]*\b(md5|sha1)\b"
+        ),
         "Use PBKDF2/bcrypt/Argon2 for passwords, not fast hashes.",
+    ),
+    (
+        "sql_percent_formatting",
+        "high",
+        re.compile(r"(?i)\b(SELECT|INSERT|UPDATE|DELETE)\b.+['\"]\s*%\s*[\w(\[]"),
+        "Use parameterized queries, never format user input into SQL.",
+    ),
+    (
+        "os_command",
+        "high",
+        re.compile(r"\bos\.(system|popen)\s*\("),
+        "Runs a shell; use subprocess with an argument list instead.",
+    ),
+    (
+        "unsafe_deserialization",
+        "high",
+        re.compile(r"\bpickle\.loads?\s*\(|\byaml\.load\s*\((?!.*Safe)"),
+        "Never deserialize untrusted data with pickle or yaml.load; use json or yaml.safe_load.",
     ),
 ]
 
