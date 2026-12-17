@@ -22,7 +22,11 @@ jobs:
       - name: Semgrep
         run: |
           pip install semgrep
-          semgrep --config .semgrep.yml semgrep-tests/ > /tmp/semgrep.txt; grep -q sql-string-formatting /tmp/semgrep.txt && grep -q shell-true /tmp/semgrep.txt && grep -q weak-password-hash /tmp/semgrep.txt && semgrep --config .semgrep.yml --error app/
+          # 1) every rule must fire on its annotated line and nowhere else
+          semgrep --config .semgrep.yml --metrics off --json semgrep-tests/ \
+            | python scripts/check_semgrep_rules.py semgrep-tests/test_rules.py
+          # 2) the secure app must be clean
+          semgrep --config .semgrep.yml --metrics off --error app/
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:

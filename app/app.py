@@ -49,15 +49,25 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(candidate.hex(), digest_hex)
 
 
-def get_user_by_name(conn: sqlite3.Connection, username: str):
-    """Parameterized query: user input can never change the SQL shape."""
-    if not validate_username(username):
-        return None
+def find_user(conn: sqlite3.Connection, username: str):
+    """Parameterized query: user input can never change the SQL shape.
+
+    Deliberately has NO input validation. That keeps this layer testable on its
+    own: if validation sat in front of it, a test could pass because the payload
+    was rejected early, even if the query itself were built with an f-string.
+    """
     cursor = conn.execute(
         "SELECT id, username, password_hash FROM users WHERE username = ?",
         (username,),
     )
     return cursor.fetchone()
+
+
+def get_user_by_name(conn: sqlite3.Connection, username: str):
+    """Defense in depth: reject malformed names, then run the parameterized query."""
+    if not validate_username(username):
+        return None
+    return find_user(conn, username)
 
 
 def security_headers() -> dict[str, str]:
