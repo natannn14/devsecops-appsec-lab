@@ -23,6 +23,38 @@ container.
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
 Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 
+## The problem this solves
+
+Most junior portfolios show an app that works. Few show an app that was attacked on purpose and held. This lab puts the vulnerable version and the fixed version side by side, with automated gates proving the difference, so secure coding is demonstrated instead of declared.
+
+## What I deliberately did NOT build
+
+- No scanner that only passes on clean code. Every rule is proven against a known-bad fixture; a gate that cannot fail is decoration.
+- No secrets in code, not even "temporary" ones. The vulnerable example carries the hardcoded key so the scanner has something real to catch.
+- No base image upgrade just because it is newer: python:3.13-slim was rejected when the Trivy gate caught HIGH CVEs in it. Staying on 3.12-slim is a documented decision, not neglect.
+
+## Decisions that matter
+
+- The SQL injection test calls the query layer directly with the payload, without the input validator in front, and includes a vulnerable control proving the payload works. The fix is in the query, not in hoping validation saves it.
+- Container runs non-root, read-only, with all capabilities dropped; the Trivy evidence shows fixable HIGH findings going to zero after the base upgrade, with what remains declared.
+- Known scanner gaps are recorded as expected failures instead of being hidden.
+
+## Security from the base
+
+- Parameterized SQL, PBKDF2-HMAC-SHA256 with salt, security headers, secret scanning and SAST in CI.
+- Errors are handled without leaking internal detail to the user.
+
+## Iterations from use
+
+| Feedback / finding | What changed | Why |
+|---|---|---|
+| Dependabot proposed python:3.13-slim | Closed it after Trivy flagged HIGH CVEs in the new base | Newer is not safer until the gate says so |
+| Semgrep test mode crashed inside Semgrep itself | CI asserts the expected rule IDs appear on the vulnerable file while the app stays clean | Equivalent proof instead of dropping the check |
+
+## Current state
+
+Vulnerable-to-fixed case complete, gates green on main, container evidence documented. Next step is a one-command compose demo of only the secure app.
+
 ## Skills Demonstrated
 
 | Skill | Evidence |
