@@ -16,7 +16,7 @@ container.
 > **In 30 seconds:** `examples/vulnerable_app.py` has 4 classic flaws
 > (hardcoded secret, SQL injection, MD5 passwords, shell injection).
 > `app/app.py` fixes all of them. `scripts/security_scan.py` flags
-> the vulnerable file and passes the secure app. 25 unit tests prove the fixes,
+> the vulnerable file and passes the secure app. 27 unit tests prove the fixes,
 > including that the query layer treats `' OR '1'='1` as data (tested without the
 > input validator in front of it, with a vulnerable control).
 
@@ -61,12 +61,12 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 | Skill | Evidence |
 | :--- | :--- |
 | AppSec / OWASP | `docs/owasp-mapping.md`, vulnerable vs fixed code |
-| SAST | `scripts/security_scan.py` (8 regex rules), `.semgrep.yml` (7 rules, each tested by annotation in `semgrep-tests/test_rules.py`) |
+| SAST | `scripts/security_scan.py` (8 regex rules), `.semgrep.yml` (6 rules, each tested by annotation in `semgrep-tests/test_rules.py`) |
 | Secret scanning | `.gitleaks.toml` (built-in rules), `scripts/prove_secret_gate.py` plants fake secrets in CI and requires every one to be caught |
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
 | Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan: 9 fixable HIGH in base image, 0 fixable HIGH/CRITICAL after upgrade; 47 HIGH without a fix remain (`evidence/`) |
 | CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
-| Testing | `tests/` — 25 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` |
+| Testing | `tests/` — 27 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` |
 
 ## Case Study: Vulnerable to Fixed
 
@@ -83,7 +83,7 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 No dependencies beyond Python 3.10+.
 
 ```bash
-make test    # 25 unit tests
+make test    # 27 unit tests
 make scan    # secure app clean, vulnerable example flagged
 docker build -t devsecops-appsec-lab .
 docker compose up
@@ -120,8 +120,20 @@ be deployed. All testing is against my own lab code.
 - The scanner is regex-based SAST-lite, one line at a time. It cannot see SQL
   built across lines, a secret inside a dict literal, or `shell=True` passed
   through a variable. These are written as `expectedFailure` tests in
-  `tests/test_security_lab.py` so the gaps stay visible. Semgrep in CI is the
-  real gate; CodeQL would be the next step.
+  `tests/test_security_lab.py` so the gaps stay visible.
+- Semgrep in CI covers part of that. It follows SQL built with an f-string,
+  `+`, `+=`, `%` or `.format()` to `execute()`, `executemany()` or
+  `executescript()`, directly or through a variable, across lines too, and CI
+  requires it to find the injection in the vulnerable example.
+- Semgrep still misses SQL built in one function and executed in another (or in
+  another method), built with `join()`, passed as a keyword argument, or
+  concatenated from two variables with no string literal. It also misses
+  `shell=True` passed through `**kwargs`, and has no secret rule: secrets are
+  Gitleaks' job, which catches a random-looking API key in a dict literal but not
+  necessarily a low-entropy password. CodeQL would be the next step.
+- The SQL rule cannot tell where a value comes from, so it also flags safe
+  dynamic SQL, such as an f-string with a constant table name or a generated
+  list of `?` placeholders.
 - `get_user_by_name` validates input before querying. That validation is a second
   layer, so the injection tests call `find_user` directly to prove the
   parameterization itself.

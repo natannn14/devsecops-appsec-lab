@@ -12,7 +12,8 @@ os.system/os.popen, eval/exec, pickle/yaml.load, and weak password hashing
 
 It matches one line at a time, so it cannot see SQL built across lines, secrets in
 dict literals or `shell=True` passed through a variable. Those gaps are listed as
-expected failures in tests/test_security_lab.py; Semgrep in CI is the real gate.
+expected failures in tests/test_security_lab.py. Semgrep in CI covers only part of
+them; see Limitations in README.md.
 Exit code: 0 = clean, 1 = findings, 2 = input error.
 This complements, not replaces, Semgrep/Gitleaks/Trivy in CI.
 """

@@ -170,6 +170,20 @@ class TestSemgrepChecker(unittest.TestCase):
     def test_exact_match_has_no_problems(self):
         self.assertEqual(checker.compare({3: "a"}, {3: "a"}), [])
 
+    REPORT = {
+        "results": [
+            {"check_id": "sql-rule", "path": "examples/a.py", "start": {"line": 19}}
+        ]
+    }
+
+    def test_required_finding_is_accepted(self):
+        self.assertTrue(checker.has_finding(self.REPORT, "sql-rule:examples/a.py:19"))
+
+    def test_required_finding_needs_the_same_rule_file_and_line(self):
+        for wrong in ("other:examples/a.py:19", "sql-rule:app/a.py:19", "sql-rule:examples/a.py:18"):
+            self.assertFalse(checker.has_finding(self.REPORT, wrong), wrong)
+        self.assertFalse(checker.has_finding({"results": []}, "sql-rule:examples/a.py:19"))
+
 
 if __name__ == "__main__":
     unittest.main()

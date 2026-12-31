@@ -1,11 +1,47 @@
 rules:
+  # Taint mode: a formatted string is followed to execute(), also through variables.
+  # Only the query argument is a sink, so formatted *parameters* stay clean.
   - id: sql-string-formatting
     languages: [python]
     severity: ERROR
     message: Use parameterized queries, never format user input into SQL.
-    pattern-either:
-      - pattern: $CURSOR.execute(f"...")
-      - pattern: $CURSOR.execute("..." + $INPUT)
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              # f-strings with at least one {placeholder}; {{ }} are literal braces
+              - patterns:
+                  - pattern: f"..."
+                  - pattern: $STRING
+                  - metavariable-regex:
+                      metavariable: $STRING
+                      regex: (?s)^.*(?<!\{)(\{\{)*\{(?!\{)
+              - pattern: |
+                  "..." + $VALUE
+              - pattern: |
+                  $VALUE + "..."
+              - pattern: |
+                  "..." % $VALUE
+              - pattern: |
+                  "...".format(...)
+          # literals only (or constants Semgrep can resolve) are not input
+          - pattern-not: |
+              "..." + "..."
+          - pattern-not: |
+              "..." % "..."
+      # query += value
+      - by-side-effect: true
+        patterns:
+          - pattern: $QUERY += $PART
+          - pattern-not: $QUERY += "..."
+          - focus-metavariable: $QUERY
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CURSOR.execute($QUERY, ...)
+              - pattern: $CURSOR.executemany($QUERY, ...)
+              - pattern: $CURSOR.executescript($QUERY, ...)
+          - focus-metavariable: $QUERY
   - id: shell-true
     languages: [python]
     severity: ERROR
@@ -22,13 +58,6 @@ rules:
     pattern-either:
       - pattern: hashlib.md5(...)
       - pattern: hashlib.sha1(...)
-  - id: sql-percent-or-format
-    languages: [python]
-    severity: ERROR
-    message: Use parameterized queries, never format user input into SQL (% or .format).
-    pattern-either:
-      - pattern: $CURSOR.execute("..." % $INPUT)
-      - pattern: $CURSOR.execute("...".format(...))
   - id: os-command
     languages: [python]
     severity: ERROR

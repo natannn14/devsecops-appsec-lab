@@ -12,13 +12,39 @@ import subprocess
 import yaml
 
 
+TABLE = "users"
+
+
 def bad(cursor, user_input, cmd, blob, stream):
     # ruleid: sql-string-formatting
     cursor.execute(f"SELECT * FROM users WHERE name = '{user_input}'")
-    # ruleid: sql-percent-or-format
+    # ruleid: sql-string-formatting
     cursor.execute("SELECT * FROM users WHERE name = '%s'" % user_input)
-    # ruleid: sql-percent-or-format
+    # ruleid: sql-string-formatting
     cursor.execute("SELECT * FROM users WHERE name = '{}'".format(user_input))
+    # SQL built first, executed later
+    query = f"SELECT * FROM users WHERE name = '{user_input}'"
+    # ruleid: sql-string-formatting
+    cursor.execute(query)
+    query = "SELECT * FROM users WHERE name = '" + user_input + "'"
+    # ruleid: sql-string-formatting
+    cursor.execute(query)
+    # ruleid: sql-string-formatting
+    cursor.execute("SELECT * FROM users WHERE name = '" + user_input + "'")
+    query = "SELECT * FROM users WHERE name = '" \
+        + user_input + "'"
+    # ruleid: sql-string-formatting
+    cursor.execute(query)
+    query = "SELECT * FROM users WHERE name = '%s'" % user_input
+    # ruleid: sql-string-formatting
+    cursor.executemany(query, [])
+    query = "DELETE FROM users WHERE name = '{}'".format(user_input)
+    # ruleid: sql-string-formatting
+    cursor.executescript(query)
+    query = "SELECT * FROM users ORDER BY "
+    query += user_input
+    # ruleid: sql-string-formatting
+    cursor.execute(query)
     # ruleid: shell-true
     subprocess.run(cmd, shell=True)
     # ruleid: os-command
@@ -35,6 +61,22 @@ def bad(cursor, user_input, cmd, blob, stream):
 
 def good(cursor, user_input, cmd, stream):
     cursor.execute("SELECT * FROM users WHERE name = ?", (user_input,))
+    cursor.execute("SELECT * FROM users " + "WHERE name = ?", (user_input,))
+    query = "SELECT * FROM users " + "WHERE " + "name = ?"
+    cursor.execute(query, (user_input,))
+    query = "SELECT * FROM users " \
+        "WHERE name = ?"
+    cursor.execute(query, (user_input,))
+    query = "SELECT * FROM users WHERE 1=1"
+    if user_input:
+        query += " AND name = ?"
+    cursor.execute(query, (user_input,))
+    # formatting the parameter is safe, only the query text matters
+    cursor.execute("SELECT * FROM users WHERE name LIKE ?", (f"%{user_input}%",))
+    cursor.execute("SELECT * FROM users WHERE name LIKE ?", ("%" + user_input + "%",))
+    cursor.executemany("INSERT INTO users VALUES (?)", [(f"{user_input}",)])
+    cursor.execute(f"SELECT 1")
+    cursor.execute("SELECT * FROM " + TABLE)
     subprocess.run(["echo", cmd])
     yaml.safe_load(stream)
     yaml.load(stream, Loader=yaml.SafeLoader)
