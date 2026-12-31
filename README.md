@@ -50,6 +50,7 @@ Most junior portfolios show an app that works. Few show an app that was attacked
 |---|---|---|
 | Dependabot proposed python:3.13-slim | Closed it after Trivy flagged HIGH CVEs in the new base | Newer is not safer until the gate says so |
 | Semgrep test mode crashed inside Semgrep itself | CI asserts the expected rule IDs appear on the vulnerable file while the app stays clean | Equivalent proof instead of dropping the check |
+| The Gitleaks config had an allowlist but no rules, so the step was green without looking for anything | Extended the built-in rules, allowlisted two exact fake values instead of a file, and added a CI step that plants fake secrets | A green gate proves nothing until it has been seen failing |
 
 ## Current state
 
@@ -61,7 +62,7 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 | :--- | :--- |
 | AppSec / OWASP | `docs/owasp-mapping.md`, vulnerable vs fixed code |
 | SAST | `scripts/security_scan.py` (8 regex rules), `.semgrep.yml` (7 rules, each tested by annotation in `semgrep-tests/test_rules.py`) |
-| Secret scanning | `.gitleaks.toml`, scanner hardcoded-secret rule |
+| Secret scanning | `.gitleaks.toml` (built-in rules), `scripts/prove_secret_gate.py` plants fake secrets in CI and requires every one to be caught |
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
 | Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan: 9 fixable HIGH in base image, 0 fixable HIGH/CRITICAL after upgrade; 47 HIGH without a fix remain (`evidence/`) |
 | CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
@@ -100,6 +101,7 @@ devsecops-appsec-lab/
 ├── app/app.py                  # fixed, secure version
 ├── examples/vulnerable_app.py  # teaching target, DO NOT DEPLOY
 ├── scripts/security_scan.py    # SAST-lite scanner
+├── scripts/prove_secret_gate.py    # plants fake secrets, Gitleaks must catch them
 ├── scripts/check_semgrep_rules.py  # checks Semgrep output against test annotations
 ├── tests/test_security_lab.py
 └── docs/

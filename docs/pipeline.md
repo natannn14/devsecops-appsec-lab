@@ -6,7 +6,7 @@ critical vulnerabilities before it ships.
 
 | Stage | Tool | Gate |
 | :--- | :--- | :--- |
-| Secret scanning | Gitleaks | Fail on any real secret in `app/` |
+| Secret scanning | Gitleaks | Fail on any secret in the full history except two exact fake values; `scripts/prove_secret_gate.py` proves it can fail |
 | SAST | Semgrep (`.semgrep.yml`) + `scripts/security_scan.py` | Fail on SQL formatting, shell=True, weak hash |
 | Unit tests | `python -m unittest` | All tests pass, including SQL injection test |
 | Container scan | Trivy image scan | Fail on HIGH/CRITICAL with a fix available |
