@@ -53,6 +53,10 @@ def names(rules: set[str]) -> str:
     return ", ".join(sorted(rules)) or "nothing"
 
 
+def count_gap_annotations(source: str) -> int:
+    return len(re.findall(r"(?m)^[ \t]*# gap:", source))
+
+
 def compare(expected: dict[int, set[str]], found: dict[int, set[str]]) -> list[str]:
     problems = [
         f"line {line}: expected {names(rules)}, got {names(found.get(line, set()))}"
@@ -76,7 +80,7 @@ def check_gaps(report: dict, filename: str, source: str) -> list[str]:
     controls = expected_from_annotations(source)
     if not controls:
         problems.append("no `# ruleid:` control in the gaps file")
-    if "# gap:" not in source:
+    if count_gap_annotations(source) == 0:
         problems.append("no `# gap:` case in the gaps file")
     found = found_from_semgrep(report, filename)
     for line, rules in sorted(controls.items()):
@@ -113,7 +117,7 @@ def main(argv: list[str]) -> int:
         problems = check_gaps(json.load(sys.stdin), argv[2], source)
         for problem in problems:
             print(f"MISMATCH {problem}")
-        print(f"{source.count('# gap:')} documented gap(s), {len(problems)} problem(s)")
+        print(f"{count_gap_annotations(source)} documented gap(s), {len(problems)} problem(s)")
         return 1 if problems else 0
     if len(argv) != 2:
         print(__doc__)

@@ -1,9 +1,14 @@
 """Tests for the secure app and the SAST-lite scanner."""
 
+import contextlib
+import io
 import importlib.util
+import json
 import pathlib
 import sqlite3
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -220,8 +225,47 @@ class TestSemgrepKnownGaps(unittest.TestCase):
     def problems(self, report, source=SOURCE):
         return checker.check_gaps(report, "semgrep-tests/gaps.py", source)
 
+    def run_gaps_main(self, filename, report):
+        output = io.StringIO()
+        with patch("sys.stdin", io.StringIO(json.dumps(report))):
+            with contextlib.redirect_stdout(output):
+                result = checker.main(["check_semgrep_rules.py", "--gaps", filename])
+        return result, output.getvalue()
+
     def test_open_gap_with_a_caught_control_passes(self):
         self.assertEqual(self.problems(self.report()), [])
+
+    def test_docstring_mention_is_not_counted_as_a_gap(self):
+        source = '"""The text # gap: here is only documentation."""\n# ruleid: sql-rule\ncontrol\n# gap: actual\nmissed\n'
+        report = self.report(lines=(3,))
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = pathlib.Path(temp_dir) / "gaps.py"
+            path.write_text(source, encoding="utf-8")
+            report["paths"]["scanned"] = [str(path)]
+            result, output = self.run_gaps_main(str(path), report)
+        self.assertEqual(result, 0)
+        self.assertEqual(output, "1 documented gap(s), 0 problem(s)\n")
+
+    def test_docstring_only_gap_mention_is_rejected(self):
+        source = '"""The text # gap: here is only documentation."""\n# ruleid: sql-rule\ncontrol\n'
+        problems = self.problems(self.report(lines=(3,)), source)
+        self.assertIn("no `# gap:` case in the gaps file", problems)
+
+    def test_real_known_gaps_file_has_six_documented_gaps(self):
+        path = ROOT / "semgrep-tests/known_gaps.py"
+        source = path.read_text(encoding="utf-8")
+        controls = checker.expected_from_annotations(source)
+        report = {
+            "results": [
+                {"check_id": rule, "path": str(path), "start": {"line": line}}
+                for line, rules in controls.items()
+                for rule in rules
+            ],
+            "paths": {"scanned": [str(path)]},
+        }
+        result, output = self.run_gaps_main(str(path), report)
+        self.assertEqual(result, 0)
+        self.assertEqual(output, "6 documented gap(s), 0 problem(s)\n")
 
     def test_a_closed_gap_fails_and_asks_for_the_docs(self):
         problems = self.problems(self.report(lines=(2, 4)))
