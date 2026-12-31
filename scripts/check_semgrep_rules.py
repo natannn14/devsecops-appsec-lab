@@ -6,7 +6,14 @@
 
 Every annotated line must be flagged by exactly that rule, and no other line may be
 flagged (so the `good` examples stay clean). Used in CI because `semgrep --test`
-crashes there. Stdlib only. Exit code 0 = match, 1 = mismatch.
+crashes there.
+
+    semgrep --config .semgrep.yml --json examples/ > report.json
+    python3 scripts/check_semgrep_rules.py \
+        --require sql-string-formatting:examples/vulnerable_app.py:19 < report.json
+
+`--require` demands one specific finding (rule, file and line), so CI fails if the
+rules stop catching the example. Stdlib only. Exit code 0 = match, 1 = mismatch.
 """
 
 import json
@@ -46,7 +53,22 @@ def compare(expected: dict[int, str], found: dict[int, str]) -> list[str]:
     return problems
 
 
+def has_finding(report: dict, requirement: str) -> bool:
+    """True if the report has the finding described as `rule:path:line`."""
+    rule, path, line = requirement.split(":")
+    return any(
+        result["check_id"].split(".")[-1] == rule
+        and Path(result["path"]).as_posix() == path
+        and result["start"]["line"] == int(line)
+        for result in report.get("results", [])
+    )
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "--require":
+        found_it = has_finding(json.load(sys.stdin), argv[2])
+        print(f"{'found' if found_it else 'MISMATCH missing'} {argv[2]}")
+        return 0 if found_it else 1
     if len(argv) != 2:
         print(__doc__)
         return 2
