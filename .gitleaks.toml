@@ -1,6 +1,17 @@
 title = "devsecops-appsec-lab gitleaks config"
-# The fake secret in examples/ is a teaching target for the local scanner.
-# In CI, Gitleaks should scan app/ and fail on any real secret.
+
+# Without this, a custom config REPLACES the built-in rules: Gitleaks then runs
+# with zero rules and always reports "no leaks found".
+# scripts/prove_secret_gate.py fails if that ever happens again.
+[extend]
+useDefault = true
+
+# Allow two exact fake values, never a path: a real secret pasted into the same
+# file must still fail the gate.
 [allowlist]
-  description = "Intentionally vulnerable teaching example with a fake secret"
-  paths = ['''examples/vulnerable_app\.py''']
+  description = "Fake values used as teaching targets"
+  regexTarget = "secret"
+  regexes = [
+    '''^lab-fake-secret-do-not-use-12345$''', # examples/vulnerable_app.py
+    '''^sk_live_abcdefghijklmnop$''',         # tests/test_security_lab.py
+  ]
