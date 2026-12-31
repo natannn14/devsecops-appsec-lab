@@ -16,7 +16,7 @@ container.
 > **In 30 seconds:** `examples/vulnerable_app.py` has 4 classic flaws
 > (hardcoded secret, SQL injection, MD5 passwords, shell injection).
 > `app/app.py` fixes all of them. `scripts/security_scan.py` flags
-> the vulnerable file and passes the secure app. 34 unit tests prove the fixes,
+> the vulnerable file and passes the secure app. 37 unit tests prove the fixes,
 > including that the query layer treats `' OR '1'='1` as data (tested without the
 > input validator in front of it, with a vulnerable control).
 
@@ -66,7 +66,7 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
 | Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan: 9 fixable HIGH in base image, 0 fixable HIGH/CRITICAL after upgrade; 47 HIGH without a fix remain (`evidence/`) |
 | CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
-| Testing | `tests/` — 34 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` and, for Semgrep, `semgrep-tests/known_gaps.py` |
+| Testing | `tests/` — 37 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` and, for Semgrep, `semgrep-tests/known_gaps.py` |
 
 ## Case Study: Vulnerable to Fixed
 
@@ -83,7 +83,7 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 No dependencies beyond Python 3.10+.
 
 ```bash
-make test    # 34 unit tests
+make test    # 37 unit tests
 make scan    # secure app clean, vulnerable example flagged
 docker build -t devsecops-appsec-lab .
 docker compose up
