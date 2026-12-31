@@ -42,6 +42,91 @@ rules:
               - pattern: $CURSOR.executemany($QUERY, ...)
               - pattern: $CURSOR.executescript($QUERY, ...)
           - focus-metavariable: $QUERY
+  # The rule above stays inside one function. This one does not follow data between
+  # functions either: it flags the place where formatted text that looks like SQL
+  # leaves the function that built it (returned, yielded, passed to a call or stored
+  # on an attribute). "Looks like SQL" = the literal starts with an UPPERCASE
+  # statement: SELECT ... FROM, SELECT *, INSERT INTO, REPLACE INTO, UPDATE x SET,
+  # DELETE FROM. Uppercase only, so that "Select {x} from the menu" stays clean.
+  - id: sql-formatted-text-leaves-function
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Formatted text that looks like SQL leaves this function (returned, passed to a
+      call or stored on an attribute). This rule does not follow it to execute().
+      Keep the query text constant and pass the values as parameters.
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: f"..."
+                  - pattern: $STRING
+                  - metavariable-regex:
+                      metavariable: $STRING
+                      # at least one {placeholder} anywhere, and starts with a statement
+                      regex: >-
+                        (?s)^(?=.*?(?<!\{)(\{\{)*\{(?!\{))[rR]?[fF][rR]?("""|\x27\x27\x27|"|\x27)(\s|\\\r?\n)*(SELECT\s+(\*|.*?\bFROM\b)|INSERT\s+(OR\s+[A-Z]+\s+)?INTO\s|REPLACE\s+INTO\s|UPDATE\s+\S+\s+SET\b|DELETE\s+FROM\s)
+              - patterns:
+                  - pattern-either:
+                      - pattern: |
+                          "$SQL" + $VALUE
+                      - pattern: |
+                          "$SQL" % $VALUE
+                      - pattern: |
+                          "$SQL".format(...)
+                  - metavariable-regex:
+                      metavariable: $SQL
+                      regex: (?s)^\s*(SELECT\s+(\*|.*?\bFROM\b)|INSERT\s+(OR\s+[A-Z]+\s+)?INTO\s|REPLACE\s+INTO\s|UPDATE\s+\S+\s+SET\b|DELETE\s+FROM\s)
+          - pattern-not: |
+              "..." + "..."
+          - pattern-not: |
+              "..." % "..."
+      # query = "SELECT ..." followed by query += value
+      - by-side-effect: true
+        patterns:
+          - pattern-inside: |
+              $QUERY = "$SQL"
+              ...
+          - pattern: $QUERY += $PART
+          - pattern-not: $QUERY += "..."
+          - metavariable-regex:
+              metavariable: $SQL
+              regex: (?s)^\s*(SELECT\s+(\*|.*?\bFROM\b)|INSERT\s+(OR\s+[A-Z]+\s+)?INTO\s|REPLACE\s+INTO\s|UPDATE\s+\S+\s+SET\b|DELETE\s+FROM\s)
+          - focus-metavariable: $QUERY
+    pattern-sanitizers:
+      # the result of execute() is rows, not SQL text
+      - pattern: $CURSOR.execute(...)
+      - pattern: $CURSOR.executemany(...)
+      - pattern: $CURSOR.executescript(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: return $SINK
+              - pattern: yield $SINK
+              - pattern: $OBJ.$ATTR = $SINK
+              - patterns:
+                  - pattern-either:
+                      - pattern: $FUNC(..., $SINK, ...)
+                      - pattern: $FUNC(..., $KEYWORD=$SINK, ...)
+                  # "SELECT ...".format(value) is building the text, not sending it
+                  - pattern-not: |
+                      "...".format(...)
+          # execute() is the other rule's job; printing, logging or raising the
+          # text does not run it
+          - pattern-not-inside: $CURSOR.execute(...)
+          - pattern-not-inside: $CURSOR.executemany(...)
+          - pattern-not-inside: $CURSOR.executescript(...)
+          - pattern-not-inside: print(...)
+          - pattern-not-inside: $LOG.debug(...)
+          - pattern-not-inside: $LOG.info(...)
+          - pattern-not-inside: $LOG.warning(...)
+          - pattern-not-inside: $LOG.error(...)
+          - pattern-not-inside: $LOG.exception(...)
+          - pattern-not-inside: $LOG.critical(...)
+          - pattern-not-inside: $LOG.log(...)
+          - pattern-not-inside: raise $ERROR(...)
+          - focus-metavariable: $SINK
   - id: shell-true
     languages: [python]
     severity: ERROR

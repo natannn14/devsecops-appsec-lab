@@ -161,14 +161,31 @@ class TestScannerKnownLimits(unittest.TestCase):
 class TestSemgrepChecker(unittest.TestCase):
     def test_annotation_applies_to_the_next_line(self):
         source = "x = 1\n# ruleid: shell-true\nsubprocess.run(c, shell=True)\n"
-        self.assertEqual(checker.expected_from_annotations(source), {3: "shell-true"})
+        self.assertEqual(checker.expected_from_annotations(source), {3: {"shell-true"}})
 
     def test_missing_wrong_and_extra_findings_are_all_reported(self):
-        problems = checker.compare({3: "shell-true", 5: "os-command"}, {3: "os-command", 9: "shell-true"})
+        problems = checker.compare(
+            {3: {"shell-true"}, 5: {"os-command"}}, {3: {"os-command"}, 9: {"shell-true"}}
+        )
         self.assertEqual(len(problems), 3)
 
     def test_exact_match_has_no_problems(self):
-        self.assertEqual(checker.compare({3: "a"}, {3: "a"}), [])
+        self.assertEqual(checker.compare({3: {"a"}}, {3: {"a"}}), [])
+
+    def test_one_annotation_can_name_two_rules(self):
+        source = "# ruleid: os-command, shell-true\nx\n"
+        self.assertEqual(checker.expected_from_annotations(source), {2: {"os-command", "shell-true"}})
+
+    def test_two_findings_on_one_line_do_not_overwrite_each_other(self):
+        results = [
+            {"check_id": rule, "path": "t.py", "start": {"line": 2}} for rule in ("b", "a")
+        ]
+        found = checker.found_from_semgrep({"results": results}, "t.py")
+        self.assertEqual(found, {2: {"a", "b"}})
+        # whichever comes last, a second rule on an annotated line is a mismatch
+        self.assertEqual(len(checker.compare({2: {"a"}}, found)), 1)
+        self.assertEqual(len(checker.compare({2: {"b"}}, found)), 1)
+        self.assertEqual(checker.compare({2: {"a", "b"}}, found), [])
 
     REPORT = {
         "results": [
@@ -183,6 +200,45 @@ class TestSemgrepChecker(unittest.TestCase):
         for wrong in ("other:examples/a.py:19", "sql-rule:app/a.py:19", "sql-rule:examples/a.py:18"):
             self.assertFalse(checker.has_finding(self.REPORT, wrong), wrong)
         self.assertFalse(checker.has_finding({"results": []}, "sql-rule:examples/a.py:19"))
+
+
+class TestSemgrepKnownGaps(unittest.TestCase):
+    """`--gaps` must fail when a gap closes, and never pass on an unanalysed file."""
+
+    SOURCE = "# ruleid: sql-rule\ncontrol\n# gap: lowercase\nmissed\n"
+
+    def report(self, lines=(2,), errors=(), scanned=("semgrep-tests/gaps.py",)):
+        return {
+            "results": [
+                {"check_id": "sql-rule", "path": "semgrep-tests/gaps.py", "start": {"line": n}}
+                for n in lines
+            ],
+            "errors": [{"message": m} for m in errors],
+            "paths": {"scanned": list(scanned)},
+        }
+
+    def problems(self, report, source=SOURCE):
+        return checker.check_gaps(report, "semgrep-tests/gaps.py", source)
+
+    def test_open_gap_with_a_caught_control_passes(self):
+        self.assertEqual(self.problems(self.report()), [])
+
+    def test_a_closed_gap_fails_and_asks_for_the_docs(self):
+        problems = self.problems(self.report(lines=(2, 4)))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("README.md", problems[0])
+
+    def test_empty_report_fails(self):
+        self.assertTrue(self.problems({}))
+        self.assertTrue(self.problems(self.report(lines=())))
+
+    def test_parse_errors_and_unscanned_files_fail(self):
+        self.assertTrue(self.problems(self.report(errors=["syntax error"])))
+        self.assertTrue(self.problems(self.report(scanned=())))
+
+    def test_a_file_without_control_or_gap_fails(self):
+        self.assertTrue(self.problems(self.report(lines=()), "# gap: x\nmissed\n"))
+        self.assertTrue(self.problems(self.report(), "# ruleid: sql-rule\ncontrol\n"))
 
 
 if __name__ == "__main__":

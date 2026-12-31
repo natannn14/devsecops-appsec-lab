@@ -31,6 +31,9 @@ jobs:
           semgrep --config .semgrep.yml --metrics off --json examples/ > /tmp/semgrep-examples.json
           python scripts/check_semgrep_rules.py \
             --require sql-string-formatting:examples/vulnerable_app.py:19 < /tmp/semgrep-examples.json
+          # 4) documented blind spots: fails when one of them starts being caught
+          semgrep --config .semgrep.yml --metrics off --json semgrep-tests/known_gaps.py > /tmp/semgrep-gaps.json
+          python scripts/check_semgrep_rules.py --gaps semgrep-tests/known_gaps.py < /tmp/semgrep-gaps.json
       - name: Install Gitleaks (pinned, checksum verified)
         env:
           VERSION: 8.24.3
