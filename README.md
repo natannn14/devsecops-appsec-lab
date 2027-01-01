@@ -16,7 +16,7 @@ container.
 > **In 30 seconds:** `examples/vulnerable_app.py` has 4 classic flaws
 > (hardcoded secret, SQL injection, MD5 passwords, shell injection).
 > `app/app.py` fixes all of them. `scripts/security_scan.py` flags
-> the vulnerable file and passes the secure app. 37 unit tests prove the fixes,
+> the vulnerable file and passes the secure app. 62 unit tests prove the fixes,
 > including that the query layer treats `' OR '1'='1` as data (tested without the
 > input validator in front of it, with a vulnerable control).
 
@@ -65,8 +65,8 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 | Secret scanning | `.gitleaks.toml` (built-in rules), `scripts/prove_secret_gate.py` plants fake secrets in CI and requires every one to be caught |
 | Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
 | Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan: 9 fixable HIGH in base image, 0 fixable HIGH/CRITICAL after upgrade; 47 HIGH without a fix remain (`evidence/`) |
-| CI/CD security gates | `docs/pipeline.md` GitHub Actions template with Trivy |
-| Testing | `tests/` — 37 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` and, for Semgrep, `semgrep-tests/known_gaps.py` |
+| CI/CD security gates | `.github/workflows/security.yml`: Trivy config gate on the Dockerfile (HIGH/CRITICAL fail), proven by `scripts/prove_trivy_gate.py`; container image scan with Trivy; `docs/pipeline.md` template |
+| Testing | `tests/` — 62 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` and, for Semgrep, `semgrep-tests/known_gaps.py` |
 
 ## Case Study: Vulnerable to Fixed
 
@@ -83,7 +83,7 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 No dependencies beyond Python 3.10+.
 
 ```bash
-make test    # 37 unit tests
+make test    # 62 unit tests
 make scan    # secure app clean, vulnerable example flagged
 docker build -t devsecops-appsec-lab .
 docker compose up
@@ -158,3 +158,7 @@ be deployed. All testing is against my own lab code.
   production web app.
 - The base image is pinned by digest. The Trivy numbers in `evidence/README.md`
   belong to that digest; a digest bump needs a new scan.
+- The Trivy config gate covers the `Dockerfile` only. Trivy 0.77.0 does not scan
+  `docker-compose.yml` (no Compose checks; verified by experiment, see
+  `docs/pipeline.md`), so Compose hardening such as `privileged` or `read_only` is
+  not enforced by CI. No test covers it either.

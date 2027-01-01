@@ -10,7 +10,7 @@ critical vulnerabilities before it ships.
 | SAST | Semgrep (`.semgrep.yml`) + `scripts/security_scan.py` | Fail on SQL formatting (executed in the same function, or uppercase SQL text leaving it), shell=True, weak hash; documented blind spots in `semgrep-tests/known_gaps.py` must stay open |
 | Unit tests | `python -m unittest` | All tests pass, including SQL injection test |
 | Container scan | Trivy image scan | Fail on HIGH/CRITICAL with a fix available |
-| IaC / config scan | Trivy config / Checkov | Dockerfile and Compose hardening |
+| IaC / config scan | Trivy 0.77.0 `config` (binary pinned, SHA-256 verified) | Fail on HIGH/CRITICAL misconfiguration in `Dockerfile`; the report must list `Dockerfile` with checks run, so zero files scanned fails. `scripts/prove_trivy_gate.py` proves it fails on `USER root` and on a missing `USER` (both DS-0002). **`docker-compose.yml` is not scanned**: this Trivy version has no Compose checks (verified by experiment), and no other tool checks Compose. No Checkov. |
 
 ## GitHub Actions template
 
@@ -35,10 +35,25 @@ jobs:
         run: python scripts/security_scan.py app/
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
+      - name: Install Trivy (pinned, checksum verified)
+        env:
+          VERSION: 0.77.0
+          SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          curl -fsSL -o /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "${SHA256}  /tmp/trivy.tar.gz" | sha256sum --check
+          tar -xzf /tmp/trivy.tar.gz -C /tmp trivy
+      - name: Trivy config gate fails on a bad Dockerfile
+        run: python scripts/prove_trivy_gate.py /tmp/trivy
+      - name: Trivy config scan (Dockerfile only)
+        run: |
+          /tmp/trivy config --format json --output trivy-config.json --include-non-failures \
+            --severity HIGH,CRITICAL --exit-code 1 .
+          python scripts/check_trivy_report.py trivy-config.json --require-target Dockerfile
       - name: Build image
         run: docker build -t devsecops-appsec-lab:ci .
       - name: Container scan
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: devsecops-appsec-lab:ci
           severity: HIGH,CRITICAL
@@ -51,5 +66,7 @@ jobs:
 make test
 make scan
 docker build -t devsecops-appsec-lab .
+# config gate (needs the Trivy 0.77.0 binary on PATH or as an argument)
+python3 scripts/prove_trivy_gate.py trivy
 docker compose up
 ```

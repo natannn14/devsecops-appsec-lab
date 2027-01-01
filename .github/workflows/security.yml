@@ -50,6 +50,24 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Trivy (pinned, checksum verified)
+        env:
+          VERSION: 0.77.0
+          SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          curl -fsSL -o /tmp/trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "${SHA256}  /tmp/trivy.tar.gz" | sha256sum --check
+          tar -xzf /tmp/trivy.tar.gz -C /tmp trivy
+          /tmp/trivy --version
+      - name: Trivy config gate fails on a bad Dockerfile
+        run: python scripts/prove_trivy_gate.py /tmp/trivy
+      - name: Trivy config scan (Dockerfile, HIGH/CRITICAL fail the job)
+        run: |
+          # Compose files are not scanned: Trivy 0.77.0 has no Compose checks (see docs/pipeline.md).
+          # examples/ is walked like the rest of the repo; it holds no IaC file type, so it adds no targets.
+          /tmp/trivy config --format json --output trivy-config.json --include-non-failures \
+            --severity HIGH,CRITICAL --exit-code 1 .
+          python scripts/check_trivy_report.py trivy-config.json --require-target Dockerfile
       - name: Build image
         run: docker build -t devsecops-appsec-lab:ci .
       - name: Container scan
