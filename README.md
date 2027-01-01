@@ -10,7 +10,8 @@
 
 A secure-SDLC lab: a deliberately vulnerable example, a fixed version of it,
 and CI gates for SAST, secret scanning, container scanning and unit tests.
-The gates are tested to fail on bad input. The fixed code is checked by unit
+The Semgrep, Gitleaks and Dockerfile gates are tested to fail on bad input;
+the image scan is not. The fixed code is checked by unit
 tests only; no running application was attacked.
 
 > **In 30 seconds:** CI runs Semgrep, with each rule tested against an
