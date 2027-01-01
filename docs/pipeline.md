@@ -1,22 +1,22 @@
 # Secure SDLC Pipeline
 
-Goal: every push proves the secure app is clean, the vulnerable
-example is caught, tests pass, and the container has no known
-critical vulnerabilities before it ships.
+Goal: every push runs the Semgrep and Gitleaks gates, checks that the
+secure app is clean, runs the unit tests, and scans the image for fixable
+HIGH or CRITICAL vulnerabilities before it ships.
 
 | Stage | Tool | Gate |
 | :--- | :--- | :--- |
 | Secret scanning | Gitleaks | Fail on any secret in the full history except two exact fake values; `scripts/prove_secret_gate.py` proves it can fail |
-| SAST | Semgrep (`.semgrep.yml`) + `scripts/security_scan.py` | Fail on SQL formatting (executed in the same function, or uppercase SQL text leaving it), shell=True, weak hash; documented blind spots in `semgrep-tests/known_gaps.py` must stay open |
+| SAST | Semgrep (`.semgrep.yml`), the main gate. `scripts/security_scan.py` is a regex teaching exercise, weaker than Semgrep, and CI runs it on `app/` only | Semgrep fails on SQL formatting (executed in the same function, or uppercase SQL text leaving it), shell=True, weak hash; documented blind spots in `semgrep-tests/known_gaps.py` must stay open |
 | Unit tests | `python -m unittest` | All tests pass, including SQL injection test |
-| Container scan | Trivy image scan | Fail on HIGH/CRITICAL with a fix available |
+| Container scan | Trivy image scan | Fail on HIGH/CRITICAL with a fix available (`ignore-unfixed: true` filters out the rest) |
 | IaC / config scan | Trivy 0.77.0 `config` (binary pinned, SHA-256 verified) | Fail on HIGH/CRITICAL misconfiguration in `Dockerfile`; the report must list `Dockerfile` with checks run, so zero files scanned fails. `scripts/prove_trivy_gate.py` proves it fails on `USER root` and on a missing `USER` (both DS-0002). **`docker-compose.yml` is not scanned**: this Trivy version has no Compose checks (verified by experiment), and no other tool checks Compose. No Checkov. |
 
 ## GitHub Actions template
 
-The workflow file lives here as a template because it must be added
-through the GitHub UI or an account with workflow permission.
-Copy it to `.github/workflows/security.yml` in the repo:
+The workflow that runs is `.github/workflows/security.yml`. The YAML below is an
+older, shorter copy kept for reference. It is not kept in sync with the live file,
+and it does not run Semgrep or the Gitleaks proof step:
 
 ```yaml
 name: Security

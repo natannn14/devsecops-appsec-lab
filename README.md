@@ -1,48 +1,59 @@
 # DevSecOps & AppSec Lab
 
-**DevSecOps · AppSec · Secure SDLC · SAST · Secret Scanning · Container Hardening**
+**Secure SDLC · SAST (Semgrep) · Secret scanning (Gitleaks) · Container scanning (Trivy)**
 
 ![Security CI](https://github.com/natannn14/devsecops-appsec-lab/actions/workflows/security.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
-![OWASP](https://img.shields.io/badge/OWASP-Top%2010-red)
-![Docker](https://img.shields.io/badge/Docker-Hardened-blue)
+![OWASP](https://img.shields.io/badge/OWASP-mapped-red)
+![Trivy](https://img.shields.io/badge/Trivy-gated-blue)
 ![Semgrep](https://img.shields.io/badge/Semgrep-SAST-green)
 
-A secure-SDLC lab with a vulnerable example, a fixed application,
-and automated gates that prove the difference: SAST, secret
-scanning, unit tests including a SQL-injection test, and a hardened
-container.
+A secure-SDLC lab: a deliberately vulnerable example, a fixed version of it,
+and CI gates for SAST, secret scanning, container scanning and unit tests.
+The Semgrep, Gitleaks and Dockerfile gates are tested to fail on bad input;
+the image scan is not. The fixed code is checked by unit
+tests only; no running application was attacked.
 
-> **In 30 seconds:** `examples/vulnerable_app.py` has 4 classic flaws
-> (hardcoded secret, SQL injection, MD5 passwords, shell injection).
-> `app/app.py` fixes all of them. `scripts/security_scan.py` flags
-> the vulnerable file and passes the secure app. 62 unit tests prove the fixes,
-> including that the query layer treats `' OR '1'='1` as data (tested without the
-> input validator in front of it, with a vulnerable control).
+> **In 30 seconds:** CI runs Semgrep, with each rule tested against an
+> annotated fixture; Gitleaks, proven to catch planted fake secrets; a Trivy
+> gate on the Dockerfile, proven to fail on bad Dockerfiles; and a Trivy image
+> scan. `examples/vulnerable_app.py` has 4 classic flaws (hardcoded secret, SQL
+> injection, MD5 passwords, shell injection); `app/app.py` is the fixed version.
+> 62 unit tests check the fixes, including that `find_user` treats
+> `' OR '1'='1` as data, tested against a vulnerable control query.
 
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
 Computer Engineering, IF Goiano · SOC / Blue Team, DevSecOps and cloud security
 
 ## The problem this solves
 
-Most junior portfolios show an app that works. Few show an app that was attacked on purpose and held. This lab puts the vulnerable version and the fixed version side by side, with automated gates proving the difference, so secure coding is demonstrated instead of declared.
+This lab puts a vulnerable example and a fixed version side by side, with
+automated gates. The point is to show what each check proves, not only that
+it runs.
+
+What is proven: in unit tests, the SQL injection payload `' OR '1'='1` returns
+a row from a vulnerable control query, and the fixed `find_user` treats the same
+payload as plain data.
+
+What is not proven: no running application was attacked. The tests call the
+functions directly. `examples/vulnerable_app.py` is never run as an app.
 
 ## What I deliberately did NOT build
 
-- No scanner that only passes on clean code. Every rule is proven against a known-bad fixture; a gate that cannot fail is decoration.
-- No secrets in code, not even "temporary" ones. The vulnerable example carries the hardcoded key so the scanner has something real to catch.
+- No gate that only passes on clean input. Each Semgrep rule is checked against an annotated fixture, Gitleaks against planted fake secrets, and the Trivy Dockerfile gate against bad Dockerfiles.
+- No real secrets in code. The only secret-like values are fake and allowlisted by exact value in `.gitleaks.toml`. The vulnerable example carries one so the scanners have something to catch.
 - No base image upgrade just because it is newer: python:3.13-slim was rejected when the Trivy gate caught HIGH CVEs in it. Staying on 3.12-slim is a documented decision, not neglect.
 
 ## Decisions that matter
 
 - The SQL injection test calls the query layer directly with the payload, without the input validator in front, and includes a vulnerable control proving the payload works. The fix is in the query, not in hoping validation saves it.
-- Container runs non-root, read-only, with all capabilities dropped; the Trivy evidence shows fixable HIGH findings going to zero after the base upgrade, with what remains declared.
+- The image runs as a non-root user, and CI's Trivy config gate checks the `USER` line. `docker-compose.yml` sets read-only and drops all capabilities; CI does not check Compose. The Trivy evidence shows fixable HIGH findings going to zero after the Dockerfile's `apt-get upgrade` step (the base image digest did not change), with what remains declared.
 - Known scanner gaps are recorded as expected failures instead of being hidden.
 
 ## Security from the base
 
-- Parameterized SQL, PBKDF2-HMAC-SHA256 with salt, security headers, secret scanning and SAST in CI.
-- Errors are handled without leaking internal detail to the user.
+- In the fixed module, unit-tested: parameterized SQL and PBKDF2-HMAC-SHA256 with salt. The HTTP server does not call them.
+- The HTTP server sends security headers. Secret scanning (Gitleaks) and Semgrep run in CI.
 
 ## Iterations from use
 
@@ -60,23 +71,24 @@ Vulnerable-to-fixed case complete, gates green on main, container evidence docum
 
 | Skill | Evidence |
 | :--- | :--- |
-| AppSec / OWASP | `docs/owasp-mapping.md`, vulnerable vs fixed code |
-| SAST | `scripts/security_scan.py` (8 regex rules), `.semgrep.yml` (7 rules, each tested by annotation in `semgrep-tests/test_rules.py`; known blind spots of the SQL rules in `semgrep-tests/known_gaps.py`) |
+| SAST (Semgrep) | `.semgrep.yml` (7 rules, each tested by annotation in `semgrep-tests/test_rules.py`; known blind spots of the SQL rules in `semgrep-tests/known_gaps.py`; CI requires the SQL injection in `examples/` to be found) |
 | Secret scanning | `.gitleaks.toml` (built-in rules), `scripts/prove_secret_gate.py` plants fake secrets in CI and requires every one to be caught |
-| Secure coding | Parameterized SQL, PBKDF2, input validation, security headers |
-| Container hardening | Non-root `Dockerfile`, read-only Compose, cap_drop ALL; Trivy scan: 9 fixable HIGH in base image, 0 fixable HIGH/CRITICAL after upgrade; 47 HIGH without a fix remain (`evidence/`) |
-| CI/CD security gates | `.github/workflows/security.yml`: Trivy config gate on the Dockerfile (HIGH/CRITICAL fail), proven by `scripts/prove_trivy_gate.py`; container image scan with Trivy; `docs/pipeline.md` template |
+| CI/CD security gates | `.github/workflows/security.yml`: Trivy config gate on the Dockerfile (HIGH/CRITICAL fail), proven by `scripts/prove_trivy_gate.py`; container image scan with Trivy (HIGH/CRITICAL with a fix) |
+| Container hardening | Non-root `Dockerfile`; `docker-compose.yml` read-only with cap_drop ALL (not checked by CI). Trivy evidence: 9 fixable HIGH in the base image, 0 fixable HIGH/CRITICAL after the apt upgrade; 47 HIGH without a fix remain (`evidence/`) |
+| Secure coding (fixed module) | Parameterized SQL, PBKDF2, input validation, security headers: unit-tested in `app/app.py`; the HTTP server sends only the headers |
 | Testing | `tests/` — 62 unit tests, SQL injection test with a vulnerable control, known scanner gaps as `expectedFailure` and, for Semgrep, `semgrep-tests/known_gaps.py` |
+| AppSec / OWASP | `docs/owasp-mapping.md`, vulnerable vs fixed code |
+| Teaching exercise | `scripts/security_scan.py`: 8 regex rules, one line at a time. Weaker than Semgrep; kept to show what line matching misses. CI also runs it on `app/` and requires it to be clean |
 
 ## Case Study: Vulnerable to Fixed
 
 | Flaw | Fix | Proof |
 | :--- | :--- | :--- |
 | SQL injection via f-string | Parameterized query | `find_user` tested directly with the payload; an f-string control proves the payload works |
-| Hardcoded API key | Environment / Key Vault, no secret in code | Scanner: app clean, example flagged |
+| Hardcoded API key | No secret in code; the app reads only `PORT` and `APP_ENV` from the environment | Teaching scanner: app clean, example flagged (Gitleaks allowlists this fake value) |
 | MD5 password hash | PBKDF2-HMAC-SHA256, 600k iterations, salt | Hash roundtrip test |
-| `shell=True` | No shell execution in secure app | Scanner `shell_true` rule |
-| Root, writable container | Non-root, read-only, no-new-privileges | Dockerfile and Compose |
+| `shell=True` | No shell execution in secure app | Semgrep `shell-true` rule (annotated in `semgrep-tests/test_rules.py`) |
+| Root, writable container | Non-root `USER`; read-only, no-new-privileges in Compose | Trivy config gate checks the `USER` line; Compose settings are not checked by CI |
 
 ## How to Run
 
@@ -100,11 +112,15 @@ devsecops-appsec-lab/
 ├── .semgrep.yml
 ├── app/app.py                  # fixed, secure version
 ├── examples/vulnerable_app.py  # teaching target, DO NOT DEPLOY
-├── scripts/security_scan.py    # SAST-lite scanner
+├── scripts/security_scan.py    # teaching exercise: regex scanner, weaker than Semgrep
 ├── scripts/prove_secret_gate.py    # plants fake secrets, Gitleaks must catch them
+├── scripts/prove_trivy_gate.py     # bad Dockerfiles, Trivy must fail on them
+├── scripts/check_trivy_report.py   # checks the Trivy JSON report
 ├── scripts/check_semgrep_rules.py  # checks Semgrep output against test annotations
 ├── semgrep-tests/              # rule tests and known gaps
 ├── tests/test_security_lab.py
+├── tests/test_docs.py          # README test count and links must match the repo
+├── tests/test_trivy_gate.py
 └── docs/
     ├── pipeline.md             # secure SDLC + Actions template
     └── owasp-mapping.md
@@ -118,7 +134,7 @@ be deployed. All testing is against my own lab code.
 
 ## Limitations
 
-- The scanner is regex-based SAST-lite, one line at a time. It cannot see SQL
+- The teaching scanner is regex-based, one line at a time. It cannot see SQL
   built across lines, a secret inside a dict literal, or `shell=True` passed
   through a variable. These are written as `expectedFailure` tests in
   `tests/test_security_lab.py` so the gaps stay visible.
@@ -154,6 +170,9 @@ be deployed. All testing is against my own lab code.
 - `get_user_by_name` validates input before querying. That validation is a second
   layer, so the injection tests call `find_user` directly to prove the
   parameterization itself.
+- The HTTP server in `app/app.py` does not use the secured functions. It serves
+  `/health` and one fixed text. `find_user`, `get_user_by_name`, `hash_password`
+  and `verify_password` are reached only by unit tests.
 - The demo app is a minimal HTTP server with a `/health` endpoint, not a
   production web app.
 - The base image is pinned by digest. The Trivy numbers in `evidence/README.md`
@@ -162,3 +181,7 @@ be deployed. All testing is against my own lab code.
   `docker-compose.yml` (no Compose checks; verified by experiment, see
   `docs/pipeline.md`), so Compose hardening such as `privileged` or `read_only` is
   not enforced by CI. No test covers it either.
+
+## How AI was used
+
+From 2026-12-13 on, AI assistants (Claude and GitHub Copilot) wrote code, tests, CI gates and documentation in this repo, under my direction. I decided the scope and merged every pull request. Where a commit names an AI co-author, it is in the commit trailer. Not every AI-assisted commit has one. Commits before 2026-12-13 are not covered by this section.
