@@ -47,7 +47,7 @@ jobs:
       - name: Secret scan (full history)
         run: /tmp/gitleaks git . --config .gitleaks.toml --no-banner --redact
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Install Trivy (pinned, checksum verified)
